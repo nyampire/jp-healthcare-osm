@@ -7,6 +7,7 @@
   NN-*_..._YYYYMMDD.csv          施設票
   mapping/name_entity_prefixes.csv  運営主体の先頭パターン
   mapping/name_entity_suffixes.csv  法人名トークンの接尾辞
+  mapping/name_chain_words.csv      薬局の name に残すチェーン名
 
 出力 (output/build/):
   <業態>_names.csv  元の列を保持したまま、OSM 用の名称列を追加したもの
@@ -219,6 +220,16 @@ def load_operator_words(path, where="先頭"):
         return [r["語"].strip() for r in csv.DictReader(f)
                 if r["語"].strip()
                 and (r.get("除く位置") or "先頭").strip() == where]
+
+
+def load_chain_words(path):
+    """薬局の name に残すチェーン名。`共創未来` `V・drug` など。
+
+    薬局の元データには略称のカラムが無く、空白の前の語が店名の一部かを
+    略称で確かめられない。一覧に書いた語は運営主体と推定しない。
+    """
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return [r["語"].strip() for r in csv.DictReader(f) if r["語"].strip()]
 
 
 def load_speciality_words(path):
@@ -532,7 +543,7 @@ def _drop_stray_bracket(rest):
 
 def strip_entity(name, prefixes, suffixes, facility_words, short_name="",
                  speciality_words=frozenset(), operator_words=(),
-                 anywhere_words=(), bracket_words=()):
+                 anywhere_words=(), bracket_words=(), chain_words=()):
     """先頭から運営主体と識別できるトークンだけを取り除く。
 
     戻り値は (施設名, 取り除いた文字列のリスト, 推定で落とした文字列のリスト)。
@@ -554,7 +565,8 @@ def strip_entity(name, prefixes, suffixes, facility_words, short_name="",
     # 推定で語を落とす前の文字列。落とした結果が施設種別語だけになったとき、
     # ここへ戻す。
     before_guess = None
-    # 法人名を落とすのをやめた行。名称に残る空白を詰めて返す。
+    # 法人名を落とすのをやめた行と、チェーン名を残した行の一部。
+    # 名称に残る空白を詰めて返す。
     join_at_end = False
 
     # 0) 括弧に入った法人格。中身が一覧の略記そのものか、法人格で始まる
@@ -610,6 +622,12 @@ def strip_entity(name, prefixes, suffixes, facility_words, short_name="",
         head, tail = rest.split(" ", 1)
         tail = tail.strip()
         if not tail:
+            break
+        # 一覧にあるチェーン名は店名の一部なので、ここで止める。
+        # `日本調剤　茨木　薬局` のように最後の語が施設種別語だけの行は、
+        # 2') で戻す行と同じく空白を詰める。
+        if any(rest.startswith(w + " ") for w in chain_words):
+            join_at_end = is_only_facility(tail.split(" ")[-1], facility_words)
             break
         # 2a) 法人格そのもの、または法人名の接尾辞で終わるトークン
         if head in prefixes or any(head.endswith(s) for s in suffixes):
@@ -861,6 +879,8 @@ def main():
                    default=os.path.join("mapping", "name_facility_words.csv"))
     p.add_argument("--operator-words",
                    default=os.path.join("mapping", "name_operator_words.csv"))
+    p.add_argument("--chain-words",
+                   default=os.path.join("mapping", "name_chain_words.csv"))
     p.add_argument("--bracket-notes",
                    default=os.path.join("mapping", "name_bracket_notes.csv"))
     p.add_argument("--bracket-alt",
@@ -877,6 +897,9 @@ def main():
     operator_words = load_operator_words(args.operator_words)
     anywhere_words = load_operator_words(args.operator_words, "全体")
     bracket_words = load_bracket_words(args.prefixes)
+    # ほかの業態には略称があるので、一覧は薬局にだけ使う。
+    chain_words = (load_chain_words(args.chain_words)
+                   if args.sector == "pharmacy" else [])
     bracket_notes = load_bracket_notes(args.bracket_notes)
     bracket_alt = load_bracket_alt(args.bracket_alt)
     speciality_words = load_speciality_words(args.speciality)
@@ -905,7 +928,7 @@ def main():
             name, removed, guessed = strip_entity(
                 normalized, prefixes, suffixes, facility_words,
                 short, speciality_words, operator_words, anywhere_words,
-                bracket_words)
+                bracket_words, chain_words)
             # 正式名称に法人名しか入っていない施設は、略称 を name に使う。
             # 法人格を落とした行だけを対象にする。法人格が無い名称は届出の
             # 表記ゆれであって、法人名だけになっている形とは別である。
