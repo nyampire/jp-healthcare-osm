@@ -174,6 +174,7 @@ mapping/
   name_facility_words.csv    施設種別語
   name_bracket_notes.csv     name から除く括弧書きの注記
   name_chain_words.csv       薬局の name に残すチェーン名
+  name_overrides.csv         name を個別に指定する施設
   pref_bbox.csv              都道府県の外接矩形。県外を指す座標の判定に使う
 tests/
   known_bad.csv              opening_hours 検証器の逆テスト用フィクスチャ

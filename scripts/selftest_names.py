@@ -11,6 +11,7 @@
 がどちらも出ている。どちらも作業者が現地で確かめる対象が無い。
 """
 
+import csv
 import os
 import sys
 
@@ -18,7 +19,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_names import (needs_review, strip_entity,  # noqa: E402
                          looks_like_facility, use_short_name,
                          strip_bracket_notes, strip_bracket_alt,
-                         strip_hira_notes)
+                         strip_hira_notes, load_name_overrides,
+                         normalize_chars)
 
 PFX = ["医療法人社団", "医療法人"]
 SUF = ["会", "機構", "社団"]
@@ -304,6 +306,29 @@ def main():
     eq("チェーン名で始まるだけの語は一覧の語とみなさない",
        chain("日本調剤株式会社 新あざみ野薬局"),
        ("新あざみ野薬局", ["日本調剤株式会社"], ["日本調剤株式会社"]))
+
+    # 略称は全角のまま渡ってくる。name と字をそろえてから比べる。
+    eq("略称の全角英字をそろえて比べる",
+       strip("Dr. 孝志郎のクリニック", "Ｄｒ．　孝志郎のクリニック"),
+       ("Dr. 孝志郎のクリニック", [], []))
+    eq("略称が後ろの語だけなら今までどおり落とす",
+       strip("ABC 孝志郎のクリニック", "孝志郎のクリニック"),
+       ("孝志郎のクリニック", ["ABC"], ["ABC"]))
+
+    # name を個別に指定する一覧。空欄や重複があると、指定が使われない。
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "mapping", "name_overrides.csv")
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        listed = list(csv.DictReader(f))
+    table = load_name_overrides(path)
+    eq("個別指定の一覧に重複が無い", len(table), len(listed))
+    eq("個別指定の一覧に空の name が無い", [k for k, v in table.items() if not v], [])
+    eq("個別指定の name は字をそろえてある",
+       [v for v in table.values() if v != normalize_chars(v)], [])
+    eq("個別指定は ID と正式名称の両方で引く",
+       (table.get(("1311133100560", "日本赤十字社医療センター")),
+        table.get(("1311133100560", "別の名称"))),
+       ("日本赤十字社医療センター", None))
 
     failed = 0
     print("=== build_names.py needs_review 逆テスト ===\n")

@@ -8,6 +8,7 @@
   mapping/name_entity_prefixes.csv  運営主体の先頭パターン
   mapping/name_entity_suffixes.csv  法人名トークンの接尾辞
   mapping/name_chain_words.csv      薬局の name に残すチェーン名
+  mapping/name_overrides.csv        name を個別に指定する施設
 
 出力 (output/build/):
   <業態>_names.csv  元の列を保持したまま、OSM 用の名称列を追加したもの
@@ -230,6 +231,19 @@ def load_chain_words(path):
     """
     with open(path, encoding="utf-8-sig", newline="") as f:
         return [r["語"].strip() for r in csv.DictReader(f) if r["語"].strip()]
+
+
+def load_name_overrides(path):
+    """name を個別に指定する施設。キーは (ID, 正式名称)。
+
+    `えじり整形外科　手のクリニック` が `手のクリニック` になるように、運営主体の
+    推定が誤っていて施設名が欠ける行のうち、読んで確かめた行を書いてある。規則に
+    すると `東急株式会社　東急病院` のような正しい行まで変わる。
+    正式名称も照合するので、元データで名称が変わった施設には使わない。
+    """
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return {(r["ID"].strip(), r["正式名称"].strip()): r["name"].strip()
+                for r in csv.DictReader(f) if r["ID"].strip()}
 
 
 def load_speciality_words(path):
@@ -562,6 +576,9 @@ def strip_entity(name, prefixes, suffixes, facility_words, short_name="",
     guessed = []
     had_prefix = False
     rest = name
+    # name は全角の英数字を半角にしてあるので、略称もそろえてから比べる。
+    # そろえないと `Ｄｒ．　孝志郎のクリニック` が略称と一致しない。
+    short_name = normalize_chars(short_name)
     # 推定で語を落とす前の文字列。落とした結果が施設種別語だけになったとき、
     # ここへ戻す。
     before_guess = None
@@ -881,6 +898,8 @@ def main():
                    default=os.path.join("mapping", "name_operator_words.csv"))
     p.add_argument("--chain-words",
                    default=os.path.join("mapping", "name_chain_words.csv"))
+    p.add_argument("--overrides",
+                   default=os.path.join("mapping", "name_overrides.csv"))
     p.add_argument("--bracket-notes",
                    default=os.path.join("mapping", "name_bracket_notes.csv"))
     p.add_argument("--bracket-alt",
@@ -900,6 +919,7 @@ def main():
     # ほかの業態には略称があるので、一覧は薬局にだけ使う。
     chain_words = (load_chain_words(args.chain_words)
                    if args.sector == "pharmacy" else [])
+    overrides = load_name_overrides(args.overrides)
     bracket_notes = load_bracket_notes(args.bracket_notes)
     bracket_alt = load_bracket_alt(args.bracket_alt)
     speciality_words = load_speciality_words(args.speciality)
@@ -945,6 +965,14 @@ def main():
                 else:
                     used_short = False
 
+            # 一覧で指定した施設は、推定の結果を使わない。正式名称の一部を
+            # 外した値ではフリガナが name と対応しないので、印を付けておく。
+            fixed = overrides.get((fid, original))
+            fixed_cut = False
+            if fixed:
+                name, removed, guessed, used_short = fixed, [], [], False
+                fixed_cut = _squash(fixed) != _squash(normalized)
+
             # 診療形態と字体の説明は施設の名前ではないので name から除く。
             # 運営主体の除去とは別の判断なので、備考 にも別の文で残す。
             name, dropped_notes = strip_bracket_notes(name, bracket_notes)
@@ -964,6 +992,9 @@ def main():
             if removed:
                 notes.append("運営主体を除去: " + "／".join(removed))
                 stats["主体除去"] += 1
+            if fixed:
+                notes.append("name を個別に指定した")
+                stats["個別指定"] += 1
             if dropped_notes:
                 notes.append("括弧の注記を除去: " + "／".join(dropped_notes))
                 stats["注記除去"] += 1
@@ -976,6 +1007,9 @@ def main():
             if kana:
                 if removed or used_short:
                     notes.append("フリガナが運営主体を含み name と対応しないため name:ja-Hira は出力しない")
+                    stats["読み不一致"] += 1
+                elif fixed_cut:
+                    notes.append("フリガナが指定した name と対応しないため name:ja-Hira は出力しない")
                     stats["読み不一致"] += 1
                 else:
                     hira = to_hiragana(normalize_chars(kana))
