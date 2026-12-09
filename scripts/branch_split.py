@@ -5,16 +5,22 @@ OSM wiki の Key:branch は、name にはブランドやチェーンの名前を
 どの支店かを示す名前を書くとしている。branch の値は元データの支店名のまま
 「店」まで含める。「店」を外した名前は元データにも看板にも無いためである。
 
-分けるのは、name が「店」で終わる次の2つの形だけである。
+分けるのは、次の3つの形だけである。
 
 1. 空白が1つあり、空白の後ろが支店名になっている形（`レインボー薬局 上磯店`）
 2. 空白が無く、最後の「薬局」の直後から支店名になっている形（`つつじ薬局潮見店`）
+3. 「薬局」の直後の括弧の中が支店名になっている形（`勝山薬局(石神店)`）
+
+「薬局」と支店名の間に会社の種類があれば、除いて分ける。
+`さんあい薬局株式会社朝上店` と `さんあい薬局株式会社 河原田店` は、どちらも
+name が `さんあい薬局` になる。`緑薬局太田有限会社豊岡店` の `太田` のような、
+会社の種類の前の語も除く。
 
 次の形は分けない。どれも、どこまでを店名にするかを文字列から決められない。
 
 - 空白の後ろにも「薬局」がある形（`辻薬店 辻薬局玄海町店`）。先頭の語は
-  会社名や屋号で、運営者をどう扱うかは Issue #11 で決める。
-- 店名に会社名が入っている形（`あおい調剤薬局株式会社 石原店`）。理由は同じ。
+  会社名や屋号で、運営者をどう扱うかは Issue #13 で決める。
+- 店名の前に会社名がある形（`SUS株式会社日之出調剤薬局 行啓店`）。理由は同じ。
 - 名前が「薬局」「調剤薬局」「保険薬局」で始まり空白が無い形
   （`調剤薬局ツルハドラッグ花川北店`）。最後の「薬局」が店名の先頭にある。
 - 支店名が `本店` や `3号店` になる形。場所を示さず、名前の一部として読まれる。
@@ -31,8 +37,12 @@ import re
 # 支店名として分けない値。場所を示さず、名前の一部として読まれる。
 KEEP_BRANCH = re.compile(r"本店|[0-9０-９一二三四五六七八九十]+号店|店")
 
-# 店名にあれば分けない語。運営者の扱いは Issue #11 で決める。
+# 会社の種類。「薬局」と支店名の間にあれば除き、店名の前にあれば分けない。
 COMPANY = re.compile(r"株式会社|有限会社|合同会社|合資会社|合名会社")
+COMPANY_AFTER_PHARMACY = re.compile(rf"(?<=薬局)(?:{COMPANY.pattern})$")
+
+# 「薬局」の直後の括弧の中が支店名になっている形
+BRACKETED = re.compile(r"(\S*薬局)\s*(?:\((.+店)\)|「(.+店)」)")
 
 # 名前の先頭にあるとき、最後の「薬局」が店名の先頭を指す語
 LEADING_PHARMACY = re.compile(r"(?:調剤|保険)*薬局")
@@ -46,6 +56,9 @@ EN_PHARMACY = re.compile(r"pharmacy|drug ?store", re.I)
 
 def split_name(name):
     """name を (店名, 支店名) に分ける。分けない形なら None を返す。"""
+    m = BRACKETED.fullmatch(name)
+    if m:
+        name = f"{m.group(1)} {m.group(2) or m.group(3)}"
     if not name.endswith("店"):
         return None
     parts = name.split()
@@ -57,10 +70,10 @@ def split_name(name):
         if "薬局" not in name or LEADING_PHARMACY.match(name):
             return None
         i = name.rfind("薬局") + len("薬局")
-        head, branch = name[:i], name[i:]
+        head, branch = name[:i], COMPANY.split(name[i:])[-1]
     else:
         return None
-    head = head.rstrip(SEPARATOR)
+    head = COMPANY_AFTER_PHARMACY.sub("", head.rstrip(SEPARATOR))
     branch = branch.lstrip(SEPARATOR)
     if not head or not branch or KEEP_BRANCH.fullmatch(branch):
         return None

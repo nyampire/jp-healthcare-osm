@@ -23,12 +23,14 @@
   addr:province と同じ文字列で始まる。旧ロジックでは見逃していた食い違いで、
   検出されるのが正しい。
 
-  T12 から T18 は、薬局の name から分けた branch の検査（Issue #12）の組。
+  T12 から T21 は、薬局の name から分けた branch の検査（Issue #12）の組。
   T12 は正しく分けた行で、切れなかったローマ字を非タグ列に残している。
   T13 は official_name の末尾に括弧書きがある正しい行。どちらも検出しない。
   T14 は本店を、T15 は official_name に無い支店名を branch に出している。
   T16 は読みに支店名が残り、T17 は切れなかった英語名をタグにも出している。
   T18 は薬局でない行に branch がある。
+  T19 と T20 は、official_name の末尾の括弧の中に支店名がある正しい行。
+  T21 は、括弧の中の支店名と branch が違う。
 """
 
 import collections
@@ -48,7 +50,7 @@ EXPECTED = {("T02", "coord_order"), ("T02", "name_missing"),
             ("T11", "addr_province_mismatch"),
             ("T14", "branch_shape"), ("T15", "branch_shape"),
             ("T16", "branch_uncut_name"), ("T17", "branch_dropped_mismatch"),
-            ("T18", "branch_shape")}
+            ("T18", "branch_shape"), ("T21", "branch_shape")}
 
 
 def main():

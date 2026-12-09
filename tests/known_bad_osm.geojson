@@ -349,6 +349,48 @@
     "_id": "T18",
     "name": "正常な病院"
    }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     139.787,
+     35.697
+    ]
+   },
+   "properties": {
+    "_id": "T19",
+    "name": "勝山薬局"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     139.788,
+     35.698
+    ]
+   },
+   "properties": {
+    "_id": "T20",
+    "name": "うちだ調剤薬局"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     139.789,
+     35.699
+    ]
+   },
+   "properties": {
+    "_id": "T21",
+    "name": "勝山薬局"
+   }
   }
  ]
 }

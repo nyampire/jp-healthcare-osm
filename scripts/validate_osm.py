@@ -50,6 +50,8 @@ RE_PHARMACY_WORD_ONLY = re.compile(r"(?:調剤|保険)*薬局")
 # official_name の末尾の括弧書き。name から除いて old_name などに移した部分で、
 # branch はその手前で終わる（`宮崎薬局バス通り店（さきは立つさき）`）。
 RE_TRAILING_BRACKET = re.compile(r"[\s　]*[（(][^（）()]*[）)]$")
+# 末尾の括弧の中が支店名のこともある（`勝山薬局（石神店）`）。
+RE_BRACKETED_BRANCH = re.compile(r"[（(「]([^（）()「」]*)[）)」]$")
 # 支店名を切り落とせていない読みと表記。店名は「薬局」で終わるので、
 # これらの語で終わるのは支店名が残っている兆候になる。
 RE_UNCUT = {"name:ja-Hira": re.compile(r"てん$"),
@@ -210,8 +212,11 @@ def main():
                 add("branch_shape", fid, f"区切りの文字が残る: {name} / {branch}")
             if RE_PHARMACY_WORD_ONLY.fullmatch(name):
                 add("branch_shape", fid, f"name が薬局という語だけ: {name}")
-            official = RE_TRAILING_BRACKET.sub("", r.get("official_name", ""))
-            if not squash(official).endswith(squash(branch)):
+            official = r.get("official_name", "")
+            inner = RE_BRACKETED_BRANCH.search(official)
+            outer = RE_TRAILING_BRACKET.sub("", official)
+            if (not squash(outer).endswith(squash(branch))
+                    and not (inner and squash(inner.group(1)) == squash(branch))):
                 add("branch_shape", fid, f"branch が official_name の末尾に無い: {branch}")
             for k, pat in RE_UNCUT.items():
                 if pat.search(r.get(k, "")):
