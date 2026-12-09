@@ -158,6 +158,32 @@ def borrow_reading(value, known):
     return ""
 
 
+# 元データのフリガナにある「やっきょく」の誤字。長い語から順に探す。
+MISSPELLED_PHARMACY = re.compile("|".join(sorted([
+    "やっきょっく", "やっいきょく", "やくきょく", "やつきよく", "やつきょく",
+    "やっきよく", "やっきゅく", "やっきゃく", "きゃっきょく", "やきょく",
+    "やっきょいう", "やっきょう", "やっきょ"], key=len, reverse=True)))
+
+
+def split_misspelled_reading(value, head, known):
+    """「やっきょく」の誤字を直して、読みを (店名の読み, 支店名の読み) に分ける。
+
+    known は、同じ店名のほかの行の読みの集まり。誤字を直した店名の読みが、
+    空白を除いてそのどれかと同じときだけ返す。`さくらちようざいやつきよく` の
+    ように、直しても別の誤字が残る読みを出さないためである。
+    分けられなければ ("", "") を返す。
+    """
+    if not known or not head.endswith("薬局") or head.count("薬局") != 1:
+        return "", ""
+    found = list(MISSPELLED_PHARMACY.finditer(value))
+    if len(found) != 1:
+        return "", ""
+    cut = value[:found[0].start()] + "やっきょく"
+    if _squash(cut) not in known:
+        return "", ""
+    return cut, value[found[0].end():].strip(SEPARATOR)
+
+
 def split_latn_by_reading(latn, head_hira, tail_hira):
     """店名と支店名の読みを手がかりに、ローマ字の切れ目を探す。
 

@@ -64,6 +64,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from branch_split import (borrow_reading, split_english,  # noqa: E402
+                          split_misspelled_reading,
                           split_latn_by_reading, split_name, split_reading)
 
 SECTORS = {
@@ -850,6 +851,9 @@ def fill_branch_readings(rows, pending_rows, stats):
     `薬局マツモトキヨシ エスパル福島店` は店名が「薬局」で終わらず読みに
     空白も無いが、ほかの行で切れた `やっきょくまつもときよし` で始まる。
 
+    それでも切れなければ「やっきょく」の誤字を直し、同じ店名のほかの行の
+    読みと一致するときだけ使う。比べる相手には支店名の無い行も含める。
+
     ローマ字は、店名と支店名の読みを手がかりに切れ目を探す。
     `Norden Yakkoku Kitachitoseten` は「yakkyoku」の綴りが誤っていて
     目印で切れない。
@@ -857,23 +861,35 @@ def fill_branch_readings(rows, pending_rows, stats):
     どちらでも切れない値は出さず、備考に理由を残す。
     """
     known = collections.defaultdict(set)
+    same_name = collections.defaultdict(set)
     for row in rows:
+        if row[COL_HIRA]:
+            same_name[row[COL_NAME]].add(re.sub(r"\s", "", row[COL_HIRA]))
         if row[COL_BRANCH] and row[COL_HIRA]:
             known[row[COL_NAME]].add(re.sub(r"\s", "", row[COL_HIRA]))
     for i, full_hira, full_latn in pending_rows:
         row = rows[i]
         extra = []
+        fixed_tail = ""
         if full_hira and not row[COL_HIRA]:
             row[COL_HIRA] = borrow_reading(full_hira, known.get(row[COL_NAME]))
             if row[COL_HIRA]:
                 stats["name:ja-Hira を同じ店名の行から切った"] += 1
             else:
+                row[COL_HIRA], fixed_tail = split_misspelled_reading(
+                    full_hira, row[COL_NAME], same_name.get(row[COL_NAME]))
+                if row[COL_HIRA]:
+                    extra.append(f"フリガナの「やっきょく」の誤字を直して name:ja-Hira を切った: {full_hira}")
+                    stats["name:ja-Hira の誤字を直して切った"] += 1
+            if not row[COL_HIRA]:
                 row[COL_DROP_HIRA] = full_hira
                 extra.append(f"name:ja-Hira を店名と支店名に分けられないため出力しない: {full_hira}")
                 stats["name:ja-Hira を分けられず出力しない"] += 1
         if full_latn and not row[COL_LATN]:
             head = row[COL_HIRA]
             tail = re.sub(r"\s", "", full_hira)[len(re.sub(r"\s", "", head)):] if head else ""
+            # 誤字を直した読みは長さが変わるので、元の読みから数えない
+            tail = fixed_tail or tail
             row[COL_LATN] = split_latn_by_reading(full_latn, head, tail.lstrip("・･.、"))
             if row[COL_LATN]:
                 stats["name:ja-Latn を読みを手がかりに切った"] += 1
@@ -1131,6 +1147,7 @@ def main():
     if stats["支店名を分けた"]:
         print(f"支店名を branch に分けた: {stats['支店名を分けた']:,}")
         print(f"  name:ja-Hira を同じ店名の行から切った: {stats['name:ja-Hira を同じ店名の行から切った']:,}")
+        print(f"  name:ja-Hira の誤字を直して切った: {stats['name:ja-Hira の誤字を直して切った']:,}")
         print(f"  name:ja-Latn を読みを手がかりに切った: {stats['name:ja-Latn を読みを手がかりに切った']:,}")
         for k in ("name:ja-Hira", "name:ja-Latn", "name:en"):
             print(f"  {k} を分けられず出力しない: {stats[k + ' を分けられず出力しない']:,}")

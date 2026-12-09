@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from branch_split import (borrow_reading, split_english,  # noqa: E402
+                          split_misspelled_reading,
                           split_latn_by_reading, split_name, split_reading)
 from validate_names import latn_unverified  # noqa: E402
 
@@ -96,6 +97,29 @@ def main():
     eq("読み全体と同じなら借りない",
        borrow_reading("あいんやっきょく", {"あいんやっきょく"}), "")
     eq("手がかりが無ければ借りない", borrow_reading("あいんやっきょく", None), "")
+
+    # 「やっきょく」の誤字を直して切る。戻り値は店名の読みと支店名の読み
+    ain = {"あいんやっきょく"}
+    eq("誤字を直すと同じ店名の読みと一致すれば切る",
+       split_misspelled_reading("あいんやっきょっく せんだいいずみまつもりてん", "アイン薬局", ain),
+       ("あいんやっきょく", "せんだいいずみまつもりてん"))
+    eq("字が抜けた誤字も直す",
+       split_misspelled_reading("あいんやっきょなんようてん", "アイン薬局", ain),
+       ("あいんやっきょく", "なんようてん"))
+    eq("店名の中の空白は残す",
+       split_misspelled_reading("あなたのまちの やっきよく どしょうまちてん",
+                                "あなたの街の薬局", {"あなたのまちのやっきょく"}),
+       ("あなたのまちの やっきょく", "どしょうまちてん"))
+    eq("直しても同じ店名の読みと違えば切らない",
+       split_misspelled_reading("さくらちようざいやつきよく すずかわてん", "さくら調剤薬局",
+                                {"さくらちょうざいやっきょく"}), ("", ""))
+    eq("比べる行が無ければ直さない",
+       split_misspelled_reading("よこはまやきょくおおぐちえきまえてん", "横浜薬局", None), ("", ""))
+    eq("店名が薬局で終わらなければ直さない",
+       split_misspelled_reading("ちょうざいやっきょっくまつもときよしここてん",
+                                "調剤薬局マツモトキヨシ", {"ちょうざいやっきょく"}), ("", ""))
+    eq("誤字が2つあれば直さない",
+       split_misspelled_reading("あいんやきょくあいんやきょくなんようてん", "アイン薬局", ain), ("", ""))
 
     # 5. 読みを手がかりにローマ字を切る
     eq("yakkyoku の誤記があっても読みで切る",
