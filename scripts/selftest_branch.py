@@ -12,6 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from branch_split import (borrow_reading, split_english,  # noqa: E402
                           split_latn_by_reading, split_name, split_reading)
+from validate_names import latn_unverified  # noqa: E402
 
 
 def main():
@@ -72,6 +73,12 @@ def main():
     eq("ローマ字の末尾のハイフンを除く",
        split_reading("Sankyu-yakkyoku-shimokoujyakuten", "サンキュー薬局", "yakkyoku"),
        "Sankyu-yakkyoku")
+    eq("薬局の直後に空白がある読みは、店名が続くので切らない",
+       split_reading("ちょうざいやっきょく まつもときよしきたあやせてん",
+                     "調剤薬局マツモトキヨシ", "やっきょく"), "")
+    eq("yakkyoku の直後に空白があるローマ字も切らない",
+       split_reading("Yakkyoku Midorifa-masi-dosidatenn",
+                     "薬局ミドリファーマシー", "yakkyoku"), "")
     eq("空の値は空のまま", split_reading("", "アイン薬局", "やっきょく"), "")
 
     # 4. 同じ店名の行から読みを借りる
@@ -114,6 +121,20 @@ def main():
        split_english("Sogo Yakkyoku(Sogo Drugstore) Matsumotocho", "そうごう薬局"), "")
     eq("店名が薬局で終わらなければ返さない",
        split_english("Matsumoto Kiyoshi Pharmacy Matsudo", "薬局マツモトキヨシ"), "")
+
+    # 7. validate_names.py が、ふりがなの無いローマ字を指摘する条件
+    def row(hira="", latn="Ainyakkyoku", branch="", dropped=""):
+        return {"name:ja-Hira": hira, "name:ja-Latn": latn, "branch": branch,
+                "分けられなかった name:ja-Hira": dropped}
+
+    eq("ふりがなが無いローマ字は指摘する", latn_unverified(row()), True)
+    eq("支店名を分けてもふりがなが元から無ければ指摘する",
+       latn_unverified(row(branch="南陽店")), True)
+    eq("支店名を分けるときにふりがなを切れなかった行は指摘しない",
+       latn_unverified(row(branch="南陽店", dropped="あいんやっきょなんようてん")), False)
+    eq("支店名を分けていない行は、切れなかったふりがながあっても指摘する",
+       latn_unverified(row(dropped="あいんやっきょなんようてん")), True)
+    eq("ふりがながあれば指摘しない", latn_unverified(row(hira="あいんやっきょく")), False)
 
     failed = 0
     print("=== branch_split.py 逆テスト ===\n")

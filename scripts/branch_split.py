@@ -94,7 +94,10 @@ def split_reading(value, head, word):
     残さないためである。
 
     店名が「薬局」で終わらなければ、値に空白がちょうど1つあるときだけ
-    空白の位置で切る。
+    空白の位置で切る。切った値が word で終わるなら返さない。
+    `ちょうざいやっきょく まつもときよしきたあやせてん` の空白は店名の途中に
+    あり、切ると `調剤薬局マツモトキヨシ` の読みが「ちょうざいやっきょく」に
+    なるためである。
     """
     if not value:
         return ""
@@ -102,7 +105,9 @@ def split_reading(value, head, word):
         return _cut_after(value, word, head.count("薬局"))
     parts = value.split()
     if len(parts) == 2:
-        return parts[0].rstrip(SEPARATOR)
+        cut = parts[0].rstrip(SEPARATOR)
+        if not cut.lower().endswith(word):
+            return cut
     return ""
 
 
