@@ -374,6 +374,34 @@ def entity_head(rest, suffixes, limit=10):
 # から保険者の名を落とすと、空白が2つ並ぶ。
 DOUBLE_SPACE = re.compile(r"[ \u3000]{2,}")
 
+# \u4fdd\u967a\u8005\u306e\u540d\u306e\u76f4\u5f8c\u306b\u3042\u308c\u3070\u4e00\u7dd2\u306b\u843d\u3068\u3059\u8a9e\u3002`\u4e03\u5c3e\u5e02\u56fd\u6c11\u5065\u5eb7\u4fdd\u967a\u76f4\u55b6\u80fd\u767b\u5cf6\u8a3a\u7642\u6240`
+# \u306e `\u76f4\u55b6` \u306f\u3001\u4fdd\u967a\u8005\u306e\u540d\u3060\u3051\u3092\u843d\u3068\u3059\u3068 `\u4e03\u5c3e\u5e02\u76f4\u55b6\u80fd\u767b\u5cf6\u8a3a\u7642\u6240` \u306b\u6b8b\u308b\u3002
+AFTER_ANYWHERE_WORD = ("\u76f4\u55b6", "\u8a3a\u7642\u65bd\u8a2d")
+MUNICIPALITY_TAIL = ("\u5e02", "\u753a", "\u6751")
+
+
+def cut_anywhere_word(rest, word):
+    """\u540d\u79f0\u306e\u3069\u3053\u306b\u3042\u3063\u3066\u3082\u843d\u3068\u3059\u8a9e\u3092\u3001\u524d\u5f8c\u306e\u8a9e\u3068\u3064\u306a\u304c\u308b\u5f62\u3067\u843d\u3068\u3059\u3002
+
+    `\u5099\u524d\u5e02\u56fd\u6c11\u5065\u5eb7\u4fdd\u967a\u5e02\u7acb\u65e5\u751f\u75c5\u9662` \u306f `\u5099\u524d\u5e02\u5e02\u7acb\u65e5\u751f\u75c5\u9662` \u3067\u306f\u306a\u304f
+    `\u5099\u524d\u5e02\u7acb\u65e5\u751f\u75c5\u9662` \u306b\u3001`\u97ee\u5d0e\u5e02\u56fd\u6c11\u5065\u5eb7\u4fdd\u967a\u97ee\u5d0e\u5e02\u7acb\u75c5\u9662` \u306f
+    `\u97ee\u5d0e\u5e02\u97ee\u5d0e\u5e02\u7acb\u75c5\u9662` \u3067\u306f\u306a\u304f `\u97ee\u5d0e\u5e02\u7acb\u75c5\u9662` \u306b\u3059\u308b\u3002\u3069\u3061\u3089\u3082\u5143\u30c7\u30fc\u30bf\u306e
+    \u7565\u79f0\u3068\u540c\u3058\u5f62\u3067\u3042\u308b\u3002
+    """
+    while word in rest:
+        left, right = rest.split(word, 1)
+        for w in AFTER_ANYWHERE_WORD:
+            if right.startswith(w) and len(right) > len(w):
+                right = right[len(w):]
+                break
+        tail = left[-1:]
+        if tail in MUNICIPALITY_TAIL and right.startswith(tail + "\u7acb"):
+            right = right[1:]
+        elif tail in MUNICIPALITY_TAIL and right.startswith(left):
+            left = ""
+        rest = left + right
+    return rest
+
 # 語をつなぐときに空白を残す境界。両側が欧字か数字のとき。
 ASCII_HEAD = re.compile(r"[A-Za-z0-9]")
 ASCII_TAIL = re.compile(r"[A-Za-z0-9]$")
@@ -766,7 +794,7 @@ def strip_entity(name, prefixes, suffixes, facility_words, short_name="",
         # 一部なので落とさない。
         if word in _squash(short_name):
             continue
-        cut = DOUBLE_SPACE.sub(" ", rest.replace(word, "")).strip()
+        cut = DOUBLE_SPACE.sub(" ", cut_anywhere_word(rest, word)).strip()
         # 施設種別語や診療科だけが残ると、どの施設を指すか分からなくなる。
         if not cut or cut in facility_words or cut in speciality_words:
             continue
