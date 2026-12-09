@@ -18,7 +18,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_names import (needs_review, strip_entity,  # noqa: E402
                          looks_like_facility, use_short_name,
-                         use_kokuho_short, strip_bracket_notes, strip_bracket_alt,
+                         use_kokuho_short, fix_long_vowel,
+                         strip_bracket_notes, strip_bracket_alt,
                          strip_hira_notes, load_name_overrides,
                          normalize_chars)
 
@@ -313,6 +314,15 @@ def main():
        use_kokuho_short("国保旭中央病院", ""), False)
     eq("name に国保も直営も無ければ使わない",
        use_kokuho_short("美和診療所", "美和"), False)
+    eq("長音のハイフンはフリガナにあれば「ー」にする",
+       fix_long_vowel("サンロ-ド眼科", "サンロードガンカ"), "サンロード眼科")
+    eq("フリガナに長音が無いハイフンは語の区切りとして残す",
+       fix_long_vowel("メディカル-サテライト・名古屋", "メディカル　サテライト　ナゴヤ"),
+       "メディカル-サテライト・名古屋")
+    eq("英数字が続くハイフンは対象にしない",
+       fix_long_vowel("メディカル-21", "メディカルニジュウイチ"), "メディカル-21")
+    eq("半角カナのフリガナも全角にして比べる",
+       fix_long_vowel("サンロ-ド眼科", "ｻﾝﾛｰﾄﾞｶﾞﾝｶ"), "サンロード眼科")
     eq("末尾の診療科はトークンの分割には使わない",
        strip("耳鼻咽喉科 鈴木医院"),
        ("鈴木医院", ["耳鼻咽喉科"], ["耳鼻咽喉科"]))

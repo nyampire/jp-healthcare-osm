@@ -61,6 +61,7 @@ import glob
 import os
 import re
 import sys
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from branch_split import (borrow_reading, split_english,  # noqa: E402
@@ -522,6 +523,29 @@ def use_kokuho_short(name, short_name):
     if not any(w in name for w in KOKUHO_WORDS):
         return False
     return not any(w in short_name for w in KOKUHO_WORDS)
+
+
+# カタカナの直後に置かれたハイフン類。長音の「ー」の代わりに打たれた字とみられる。
+# 英数字が続くハイフン（`メディカル-21` など）は語の区切りなので対象にしない。
+LONG_VOWEL_HYPHEN = re.compile(
+    r"(?<=[ァ-ヴ])[\-－‐―−‑ｰ](?=[ァ-ヴ]|$|[^ァ-ヴA-Za-z0-9ー])")
+
+
+def fix_long_vowel(name, kana):
+    """カタカナの後のハイフンを「ー」にした name を返す。直せないときは name のまま返す。
+
+    直した後の「ー」を含むカタカナの並びが、すべてフリガナに含まれるときだけ直す。
+    `サンロ-ド眼科` はフリガナに `サンロード` があるので `サンロード眼科` にする。
+    フリガナに長音が無い `メディカル-サテライト` のような語の区切りは変えない。
+    """
+    if not LONG_VOWEL_HYPHEN.search(name):
+        return name
+    fixed = LONG_VOWEL_HYPHEN.sub("ー", name)
+    reading = unicodedata.normalize("NFKC", kana).replace(" ", "").replace("　", "")
+    for m in re.finditer(r"[ァ-ヴー]*ー[ァ-ヴー]*", fixed):
+        if m.group(0) not in reading:
+            return name
+    return fixed
 
 
 def strip_bracket_notes(name, notes):
@@ -1150,6 +1174,15 @@ def main():
                     name_en = cut
                 if (full_hira and not hira) or (full_latn and not name_latn):
                     pending = (full_hira, full_latn)
+
+            # 長音の代わりに打たれたハイフンを、フリガナで確かめて「ー」に直す。
+            # 一覧で指定した name はそのまま使う。
+            if not fixed and kana:
+                before = name
+                name = fix_long_vowel(name, kana)
+                if name != before:
+                    notes.append(f"カタカナの後のハイフンを長音に直した: {before}")
+                    stats["長音のハイフン"] += 1
 
             # 略称 は OSM のタグに出さないので、参照する文の中に値を書く。
             ref = f"元データの略称「{short}」と official_name" if short \
