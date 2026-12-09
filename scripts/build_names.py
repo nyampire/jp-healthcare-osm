@@ -504,6 +504,26 @@ def use_short_name(name, short_name, facility_words, speciality_words):
     return looks_like_facility(short_name, facility_words, speciality_words)
 
 
+# 自治体が開設した施設の名称に残る語。`国民健康保険` の略記の `国保` は
+# 落とす語の一覧に無いので、`伊那市国保美和診療所` のまま name に残る。
+KOKUHO_WORDS = ("国保", "直営")
+
+
+def use_kokuho_short(name, short_name):
+    """name に `国保` か `直営` が残り、略称にどちらも無いかを返す。
+
+    `伊那市国保美和診療所` の略称は `美和診療所` で、施設は `国保` を付けずに
+    名乗っている。この形では略称を name に使う。略称にも `国保` がある
+    `国保中央病院` や、略称が無い `国保旭中央病院` は、施設が `国保` を
+    含めて名乗っているとみなし、name のまま残す。
+    """
+    if not short_name:
+        return False
+    if not any(w in name for w in KOKUHO_WORDS):
+        return False
+    return not any(w in short_name for w in KOKUHO_WORDS)
+
+
 def strip_bracket_notes(name, notes):
     """括弧に入った注記を name から除く。
 
@@ -1017,6 +1037,14 @@ def main():
                 name, removed, guessed, used_short = fixed, [], [], False
                 fixed_cut = _squash(fixed) != _squash(normalized)
 
+            # `国保` か `直営` が残り、略称にどちらも無ければ略称を使う。
+            short_norm = normalize_chars(short)
+            kokuho_short = (not fixed
+                            and use_kokuho_short(name, short_norm))
+            if kokuho_short:
+                kokuho_name = name
+                name = short_norm
+
             # 診療形態と字体の説明は施設の名前ではないので name から除く。
             # 運営主体の除去とは別の判断なので、備考 にも別の文で残す。
             name, dropped_notes = strip_bracket_notes(name, bracket_notes)
@@ -1039,6 +1067,9 @@ def main():
             if fixed:
                 notes.append("name を個別に指定した")
                 stats["個別指定"] += 1
+            if kokuho_short:
+                notes.append(f"国保か直営が残る name「{kokuho_name}」の代わりに略称を使った")
+                stats["国保の略称"] += 1
             if dropped_notes:
                 notes.append("括弧の注記を除去: " + "／".join(dropped_notes))
                 stats["注記除去"] += 1
@@ -1054,6 +1085,9 @@ def main():
                     stats["読み不一致"] += 1
                 elif fixed_cut:
                     notes.append("フリガナが指定した name と対応しないため name:ja-Hira は出力しない")
+                    stats["読み不一致"] += 1
+                elif kokuho_short:
+                    notes.append("フリガナが略称の name と対応しないため name:ja-Hira は出力しない")
                     stats["読み不一致"] += 1
                 else:
                     hira = to_hiragana(normalize_chars(kana))
