@@ -34,6 +34,19 @@ def load_prefixes(path):
                 if r["パターン"].strip() and r["種別"].strip() == "法人格"]
 
 
+def latn_unverified(r):
+    """読みとの一致を確かめずに name:ja-Latn を出した行かどうかを決める。
+
+    ローマ字は読みと一致したものだけを出すので、読みが無い行は生成側の
+    不整合とみなす。ただし薬局の支店名を分けた行では、分ける前の値で一致を
+    確かめた後に、読みとローマ字を別々に切る。読みに誤記があると読みだけが
+    切れずに残るので、切れなかった読みがある行は除く。
+    """
+    if not r.get("name:ja-Latn") or r["name:ja-Hira"]:
+        return False
+    return not (r.get("branch") and r.get("分けられなかった name:ja-Hira"))
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("target")
@@ -80,9 +93,7 @@ def main():
         if latn:
             if not RE_ASCII_OK.match(latn):
                 issues["latn_not_ascii"].append((r, f"ASCII 以外を含む: {latn[:40]}"))
-            elif not r["name:ja-Hira"]:
-                # 読みと突き合わせて検証したものだけを出すため、読みが無いのに
-                # ローマ字だけあるのは生成側の不整合
+            elif latn_unverified(r):
                 issues["latn_without_hira"].append((r, f"読みが無いのに出力: {latn[:40]}"))
             if en:
                 issues["latn_and_en"].append(
