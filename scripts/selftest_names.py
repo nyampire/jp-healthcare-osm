@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_names import (needs_review, strip_entity,  # noqa: E402
                          looks_like_facility, use_short_name,
-                         strip_bracket_notes, strip_bracket_alt,
+                         use_kokuho_short, strip_bracket_notes, strip_bracket_alt,
                          strip_hira_notes, load_name_overrides,
                          normalize_chars)
 
@@ -298,6 +298,21 @@ def main():
        useshort("さんさん", "さんさん歯科医院"), True)
     eq("name が診療科名で終わるなら略称を使わない",
        useshort("こやま耳鼻咽喉科", "こやま耳鼻咽喉科・アレルギー科"), False)
+
+    # name に国保か直営が残る施設。略称にどちらも無ければ略称を使う。
+    eq("国保が残り略称に無ければ略称を使う",
+       use_kokuho_short("伊那市国保美和診療所", "美和診療所"), True)
+    eq("直営が残り略称に無ければ略称を使う",
+       use_kokuho_short("甲府市直営宮本診療所", "宮本診療所"), True)
+    eq("略称にも国保があれば使わない",
+       use_kokuho_short("国保中央病院", "国保中央病院"), False)
+    eq("略称に直営があれば使わない",
+       use_kokuho_short("南相木村国保直営診療所", "南相木村国保直営診療所"),
+       False)
+    eq("略称が無ければ使わない",
+       use_kokuho_short("国保旭中央病院", ""), False)
+    eq("name に国保も直営も無ければ使わない",
+       use_kokuho_short("美和診療所", "美和"), False)
     eq("末尾の診療科はトークンの分割には使わない",
        strip("耳鼻咽喉科 鈴木医院"),
        ("鈴木医院", ["耳鼻咽喉科"], ["耳鼻咽喉科"]))
