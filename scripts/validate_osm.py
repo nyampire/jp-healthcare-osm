@@ -45,7 +45,7 @@ RE_URL = re.compile(r"^https?://\S+$")
 # 薬局の branch の検査（Issue #12）。分け方は branch_split.py にあるが、
 # 検証は生成側と独立させるため、ここでは読み込まずに基準を書く。
 BRANCH_SEPARATORS = "・･-－‐.．、， 　"
-RE_BRANCH_NOT_PLACE = re.compile(r"本店|[0-9０-９一二三四五六七八九十]+号店|店")
+RE_BRANCH_NOT_PLACE = re.compile(r"本店|[0-9０-９一二三四五六七八九十]+号店|店|第?[0-9０-９一二三四五六七八九十]*支店")
 RE_PHARMACY_WORD_ONLY = re.compile(r"(?:調剤|保険)*薬局")
 # official_name の末尾の括弧書き。name から除いて old_name などに移した部分で、
 # branch はその手前で終わる（`宮崎薬局バス通り店（さきは立つさき）`）。
