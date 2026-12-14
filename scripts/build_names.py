@@ -411,6 +411,10 @@ ASCII_TAIL = re.compile(r"[A-Za-z0-9]$")
 # `岡本整形外科クリニック(医療法人)` のように末尾にも来る。
 BRACKET = re.compile(r"[(（]([^)）]*)[)）]")
 
+# 注記を囲む括弧。丸括弧のほかに、`杉原薬局　【健康サポート薬局】` の
+# ような隅付き括弧も使われる。中身が注記の一覧にあるときだけ除く。
+NOTE_BRACKET = re.compile(r"[(（]([^)）]*)[)）]|【([^】]*)】")
+
 
 def is_facility(token, facility_words):
     return any(token.endswith(w) for w in facility_words)
@@ -558,12 +562,13 @@ def strip_bracket_notes(name, notes):
     dropped = []
 
     def _drop(m):
-        if m.group(1).strip() in notes:
+        inner = m.group(1) if m.group(1) is not None else m.group(2)
+        if inner.strip() in notes:
             dropped.append(m.group(0))
             return ""
         return m.group(0)
 
-    cut = BRACKET.sub(_drop, name)
+    cut = NOTE_BRACKET.sub(_drop, name)
     if not dropped:
         return name, []
     cut = DOUBLE_SPACE.sub(" ", cut).strip()
