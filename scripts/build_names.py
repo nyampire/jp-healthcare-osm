@@ -488,7 +488,32 @@ def has_facility_word(value, facility_words, speciality_words):
             or any(w in v for w in speciality_words))
 
 
-def use_short_name(name, short_name, facility_words, speciality_words):
+# 施設種別語でも診療科名でもないが、略称の末尾にあれば施設名とみなす語。
+SHORT_TAIL = re.compile(r"(?:院|オフィス|clinic)$", re.IGNORECASE)
+
+
+def short_is_facility(short_name, official, facility_words, speciality_words):
+    """略称が施設名を表しているかを返す。
+
+    施設種別語か診療科名で終われば施設名とみなす。略称が正式名称に含まれない
+    ときは条件を広げ、語を途中に含む `つかさクリニック堺東` や、
+    `北川デンタルオフィス` `A1Clinic` も施設名とみなす。
+
+    正式名称に含まれる略称で条件を広げると、`医療法人社団四季　LECINQ clinic`
+    のような、法人名と施設名が並ぶ名称から法人名が外れる。この形には使わない。
+    """
+    if looks_like_facility(short_name, facility_words, speciality_words):
+        return True
+    v = _squash(normalize_chars(short_name))
+    # `Nu Clinic` の略称 `NU CLINIC` のように、大文字と小文字だけが違う値もある。
+    if not v or v.lower() in _squash(normalize_chars(official)).lower():
+        return False
+    return (has_facility_word(v, facility_words, speciality_words)
+            or bool(SHORT_TAIL.search(v)))
+
+
+def use_short_name(name, short_name, official, facility_words,
+                   speciality_words):
     """正式名称に法人名しか入っていない施設かどうかを返す。
 
     元データの 正式名称 が `医療法人明雪会` のように法人名だけで終わり、
@@ -506,7 +531,8 @@ def use_short_name(name, short_name, facility_words, speciality_words):
     """
     if has_facility_word(name, facility_words, speciality_words):
         return False
-    return looks_like_facility(short_name, facility_words, speciality_words)
+    return short_is_facility(short_name, official, facility_words,
+                             speciality_words)
 
 
 # 自治体が開設した施設の名称に残る語。`国民健康保険` の略記の `国保` は
@@ -527,6 +553,40 @@ def use_kokuho_short(name, short_name):
     if not any(w in name for w in KOKUHO_WORDS):
         return False
     return not any(w in short_name for w in KOKUHO_WORDS)
+
+
+# 法人名を外した後の先頭に残る、つなぎの語と支部の名前。
+JOINT_HEAD = re.compile(r"附属|付属|(?:[^都道府県]{2,3}[都道府県])?支部|・")
+
+
+def use_joint_short(name, short_name):
+    """name が「つなぎの語 + 略称」の形かを返す。
+
+    `日本赤十字社栃木県支部足利赤十字病院` から法人名を外すと、`栃木県支部` が
+    先頭に残る。略称が残りの `足利赤十字病院` と同じなら略称を使う。
+    """
+    n, v = _squash(name), _squash(short_name)
+    if not v or not n.endswith(v):
+        return False
+    return bool(JOINT_HEAD.fullmatch(n[:len(n) - len(v)]))
+
+
+MIDWIFE_WORDS = ("助産院", "助産所")
+
+
+def use_midwife_short(name, short_name, facility_words):
+    """助産所の name に施設の語が無く、略称に助産院か助産所があるかを返す。
+
+    正式名称に助産師の氏名だけを届け出て、`なかの助産院` のような施設名を
+    略称に書いている助産所がある。`ママサポートひらり` の略称
+    `ママサポートひらり（出張専門助産院）` のように、略称が name を含む形は、
+    name が氏名ではなく屋号なので使わない。
+    """
+    if _squash(name) in _squash(short_name):
+        return False
+    if any(w in name for w in (*MIDWIFE_WORDS, *facility_words)):
+        return False
+    return any(w in short_name for w in MIDWIFE_WORDS)
 
 
 # カタカナの直後に置かれたハイフン類。長音の「ー」の代わりに打たれた字とみられる。
@@ -1046,14 +1106,15 @@ def main():
             # 法人格を落とした行だけを対象にする。法人格が無い名称は届出の
             # 表記ゆれであって、法人名だけになっている形とは別である。
             used_short = (any(x in prefixes for x in removed)
-                          and use_short_name(name, short, facility_words,
-                                             name_words))
+                          and use_short_name(name, short, original,
+                                             facility_words, name_words))
             if used_short:
                 alt = strip_entity(
                     normalize_chars(short), prefixes, suffixes, facility_words,
                     "", speciality_words, operator_words, anywhere_words,
                     bracket_words)[0]
-                if looks_like_facility(alt, facility_words, name_words):
+                if short_is_facility(alt, original, facility_words,
+                                     name_words):
                     name = alt
                 else:
                     used_short = False
@@ -1066,12 +1127,20 @@ def main():
                 name, removed, guessed, used_short = fixed, [], [], False
                 fixed_cut = _squash(fixed) != _squash(normalized)
 
-            # `国保` か `直営` が残り、略称にどちらも無ければ略称を使う。
+            # name に施設名でない語が残る行と、name が助産師の氏名だけの行では、
+            # 略称を使う。
             short_norm = normalize_chars(short)
-            kokuho_short = (not fixed
-                            and use_kokuho_short(name, short_norm))
-            if kokuho_short:
-                kokuho_name = name
+            swap = ""
+            if not fixed and not used_short:
+                if use_kokuho_short(name, short_norm):
+                    swap = "国保か直営が残る"
+                elif use_joint_short(name, short_norm):
+                    swap = "附属や支部が先頭に残る"
+                elif (args.sector == "maternity"
+                      and use_midwife_short(name, short_norm, facility_words)):
+                    swap = "施設の語が無い"
+            if swap:
+                swapped_name = name
                 name = short_norm
 
             # 診療形態と字体の説明は施設の名前ではないので name から除く。
@@ -1096,9 +1165,9 @@ def main():
             if fixed:
                 notes.append("name を個別に指定した")
                 stats["個別指定"] += 1
-            if kokuho_short:
-                notes.append(f"国保か直営が残る name「{kokuho_name}」の代わりに略称を使った")
-                stats["国保の略称"] += 1
+            if swap:
+                notes.append(f"{swap} name「{swapped_name}」の代わりに略称を使った")
+                stats[f"{swap}行の略称"] += 1
             if dropped_notes:
                 notes.append("括弧の注記を除去: " + "／".join(dropped_notes))
                 stats["注記除去"] += 1
@@ -1115,7 +1184,7 @@ def main():
                 elif fixed_cut:
                     notes.append("フリガナが指定した name と対応しないため name:ja-Hira は出力しない")
                     stats["読み不一致"] += 1
-                elif kokuho_short:
+                elif swap:
                     notes.append("フリガナが略称の name と対応しないため name:ja-Hira は出力しない")
                     stats["読み不一致"] += 1
                 else:
