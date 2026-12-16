@@ -18,7 +18,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_names import (needs_review, strip_entity,  # noqa: E402
                          looks_like_facility, use_short_name,
-                         use_kokuho_short, fix_long_vowel,
+                         use_kokuho_short, use_joint_short,
+                         use_midwife_short, fix_long_vowel,
                          strip_bracket_notes, strip_bracket_alt,
                          strip_hira_notes, load_name_overrides,
                          normalize_chars)
@@ -284,8 +285,8 @@ def main():
     def fac(v):
         return looks_like_facility(v, FW, SPEC)
 
-    def useshort(name, short):
-        return use_short_name(name, short, FW, SPEC | TAIL)
+    def useshort(name, short, official=""):
+        return use_short_name(name, short, official or name, FW, SPEC | TAIL)
 
     eq("診療科で終われば施設名とみなす", fac("環状通東整形外科"), True)
     eq("会で終われば施設名とみなさない", fac("明雪会"), False)
@@ -325,6 +326,45 @@ def main():
        use_kokuho_short("国保旭中央病院", ""), False)
     eq("name に国保も直営も無ければ使わない",
        use_kokuho_short("美和診療所", "美和"), False)
+
+    # 略称が正式名称に無ければ、施設名とみなす条件を広げる。
+    eq("施設の語が途中にある略称も、正式名称に無ければ使う",
+       useshort("春慶会", "つかさクリニック堺東", "医療法人春慶会"), True)
+    eq("オフィスで終わる略称も、正式名称に無ければ使う",
+       useshort("雫会", "北川デンタルオフィス", "医療法人社団雫会"), True)
+    eq("全角の Clinic で終わる略称も、正式名称に無ければ使う",
+       useshort("博信会", "Ａ１Ｃｌｉｎｉｃ", "医療法人社団博信会"), True)
+    eq("広げた条件は、正式名称に含まれる略称には使わない",
+       useshort("四季 LECINQ clinic", "ＬＥＣＩＮＱ　ｃｌｉｎｉｃ",
+                "医療法人社団四季　ＬＥＣＩＮＱ　ｃｌｉｎｉｃ"), False)
+    eq("大文字と小文字だけが違う略称は、正式名称に含まれるとみなす",
+       useshort("Nu Clinic", "ＮＵ　ＣＬＩＮＩＣ", "医療法人Ｎｕ　Ｃｌｉｎｉｃ"),
+       False)
+
+    # 法人名を外した後の先頭に、つなぎの語や支部の名前が残る施設
+    eq("先頭の支部の名前を除いた残りが略称なら略称を使う",
+       use_joint_short("栃木県支部足利赤十字病院", "足利赤十字病院"), True)
+    eq("先頭の附属を除いた残りが略称なら略称を使う",
+       use_joint_short("附属林道倫精神科神経科病院", "林道倫精神科神経科病院"),
+       True)
+    eq("先頭の中黒を除いた残りが略称なら略称を使う",
+       use_joint_short("・宮路医院", "宮路医院"), True)
+    eq("略称も附属で始まるなら使わない",
+       use_joint_short("附属坪井病院", "附属坪井病院"), False)
+    eq("先頭に固有の名前が残るなら使わない",
+       use_joint_short("慈山会附属坪井病院", "坪井病院"), False)
+
+    # 正式名称が助産師の氏名だけの助産所
+    eq("氏名だけの name は助産院のある略称を使う",
+       use_midwife_short("中野 華代", "なかの助産院(出張専門)", FW), True)
+    eq("name に助産院があれば使わない",
+       use_midwife_short("chichi (杉並区出張専門助産院)",
+                         "chichi (杉並区出張専門助産院)", FW), False)
+    eq("略称が name の屋号を含むなら使わない",
+       use_midwife_short("ママサポートひらり",
+                         "ママサポートひらり(出張専門助産院)", FW), False)
+    eq("略称も氏名なら使わない",
+       use_midwife_short("中野 華代", "中野 華代", FW), False)
     eq("長音のハイフンはフリガナにあれば「ー」にする",
        fix_long_vowel("サンロ-ド眼科", "サンロードガンカ"), "サンロード眼科")
     eq("フリガナに長音が無いハイフンは語の区切りとして残す",
