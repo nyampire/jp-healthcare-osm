@@ -15,6 +15,7 @@
 
 処理方針:
   座標が無い施設は出力しない。OSM のノードを作れないため。
+  正式名称が【休止】で始まる施設も出力しない。診療していないため。
   ただし件数は集計に出し、どの施設が落ちたかは <業態>_geocoded.csv で追える。
 
   タグの値が無い場合はその列を空にする。空文字のタグは OSM に入れない。
@@ -278,6 +279,15 @@ def number_note(g):
             "タグ出力していない")
 
 
+def is_suspended(official_name):
+    """休止中の施設かどうかを、正式名称の先頭の【休止】で判定する。
+
+    休止中の施設を、診療中の施設として OSM に登録しないために使う。元データから
+    【休止】が消えれば、次の出力から載る。
+    """
+    return official_name.strip().startswith("【休止】")
+
+
 def needs_review(nm, hr, g, town_why, housenumber_dropped):
     """作業者の確認が要る行かどうかを決める。
 
@@ -437,6 +447,9 @@ def main():
             continue
 
         nm = names.get(fid, {})
+        if is_suspended(nm.get("official_name", "")):
+            stat["休止中で出力しない"] += 1
+            continue
         hr = hours.get(fid, {})
         sp = spec.get(fid, {})
         row = raw.get(fid, [])
