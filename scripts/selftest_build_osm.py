@@ -19,7 +19,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_osm import (coord_note, emergency_tag, hours_note,  # noqa: E402
-                       join_notes, needs_review, number_note,
+                       is_suspended, join_notes, needs_review, number_note,
                        resolve_neighbourhood)
 
 
@@ -165,6 +165,17 @@ def main():
          hours_note({"要確認": "yes"}), ""),
         ("診療時間の行そのものが無くても止まらない",
          hours_note({}), ""),
+    ]
+
+    # 休止中の施設は出力しない。正式名称の先頭の【休止】だけで判定する。
+    cases += [
+        ("正式名称が【休止】で始まる施設は休止中とみなす",
+         is_suspended("【休止】医療法人伊吹医院"), True),
+        ("【休止】が無ければ休止中とみなさない",
+         is_suspended("医療法人伊吹医院"), False),
+        ("ほかの隅付き括弧では休止中とみなさない",
+         is_suspended("【出張】母乳ケアみのり助産院"), False),
+        ("名称が空でも止まらない", is_suspended(""), False),
     ]
 
     failed = 0
