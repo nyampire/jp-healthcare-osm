@@ -867,6 +867,11 @@ def strip_entity(name, prefixes, suffixes, facility_words, short_name="",
         tail = LEADING_NOISE.sub("", rest[len(head):])
         if not tail:
             break
+        # 同じ法人名をすでに落としているなら、2つ目は施設が名乗っている名前の
+        # 一部である。`医療法人恵聖会　恵聖会クリニック梅田院` で2つ目も
+        # 落とすと `クリニック梅田院` になる。
+        if head in removed:
+            break
         # 元データの略称が「この語 + 残り」なら、施設が自ら名乗っている名前の
         # 一部であって運営主体ではない。2b) と同じ判定である。
         if _squash(short_name) == _squash(head) + _squash(tail):
